@@ -381,7 +381,7 @@ static struct XATTRMAPPING *ntfs_read_xattr_mapping(FILEREADER reader,
 					    || !strcmp(current->name,item->name))
 						duplicated = TRUE;
 				if (duplicated) {
-					free(item);
+					ntfs_free(item);
 					ntfs_log_early_error("Conflicting xattr mapping ignored\n");
 				} else {
 					item->next = (struct XATTRMAPPING*)NULL;
@@ -464,7 +464,7 @@ void ntfs_xattr_free_mapping(struct XATTRMAPPING *mapping)
 	p = mapping;
 	while (p) {
 		q = p->next;
-		free(p);
+		ntfs_free(p);
 		p = q;
 	}
 }
@@ -509,7 +509,7 @@ int ntfs_xattr_system_getxattr(struct SECURITY_CONTEXT *scx,
 						(struct LE_POSIX_ACL*)value))
 					res = -errno;
 			}
-			free(acl);
+			ntfs_free(acl);
 		} else
 			res = -errno;
 		break;
@@ -523,7 +523,7 @@ int ntfs_xattr_system_getxattr(struct SECURITY_CONTEXT *scx,
 						(struct LE_POSIX_ACL*)value))
 					res = -errno;
 			}
-			free(acl);
+			ntfs_free(acl);
 		} else
 			res = -errno;
 		break;
@@ -637,7 +637,7 @@ int ntfs_xattr_system_setxattr(struct SECURITY_CONTEXT *scx,
 					(char*)acl, size, flags);
 			} else
 				res = -errno;
-			free(acl);
+			ntfs_free(acl);
 		} else
 			res = -errno;
 		break;
@@ -651,7 +651,7 @@ int ntfs_xattr_system_setxattr(struct SECURITY_CONTEXT *scx,
 					(char*)acl, size, flags);
 			} else
 				res = -errno;
-			free(acl);
+			ntfs_free(acl);
 		} else
 			res = -errno;
 		break;

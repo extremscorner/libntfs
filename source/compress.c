@@ -443,7 +443,7 @@ static unsigned int ntfs_compress_block(const char *inbuf, const int bufsize,
 
 	/* Free the compression context and return the total number of bytes
 	 * written to 'outbuf'.  */
-	free(pctx);
+	ntfs_free(pctx);
 	return (xout);
 }
 
@@ -772,7 +772,7 @@ s64 ntfs_compressed_attr_pread(ntfs_attr *na, s64 pos, s64 count, void *b)
 	s64 total2;
 	s64 br;
 	u64 cb_size_mask;
-	u32 ofs;
+	s64 ofs;
 	u32 to_read;
 	VCN start_vcn, vcn, end_vcn;
 	ntfs_volume *vol;
@@ -851,7 +851,7 @@ s64 ntfs_compressed_attr_pread(ntfs_attr *na, s64 pos, s64 count, void *b)
 	/* Need a temporary buffer for each uncompressed block. */
 	dest = (u8*)ntfs_malloc(cb_size);
 	if (!dest) {
-		free(cb);
+		ntfs_free(cb);
 		return -1;
 	}
 	/*
@@ -880,8 +880,8 @@ do_next_cb:
 	/* Check whether the compression block is sparse. */
 	rl = ntfs_attr_find_vcn(na, vcn);
 	if (!rl || rl->lcn < LCN_HOLE) {
-		free(cb);
-		free(dest);
+		ntfs_free(cb);
+		ntfs_free(dest);
 		if (total)
 			return total;
 		/* FIXME: Do we want EIO or the error code? (AIA) */
@@ -935,8 +935,8 @@ do_next_cb:
 				na->initialized_size = tinitialized_size;
 				na->ni->flags |= compression;
 				na->data_flags = data_flags;
-				free(cb);
-				free(dest);
+				ntfs_free(cb);
+				ntfs_free(dest);
 				if (total)
 					return total;
 				errno = err;
@@ -995,8 +995,8 @@ do_next_cb:
 				na->initialized_size = tinitialized_size;
 				na->ni->flags |= compression;
 				na->data_flags = data_flags;
-				free(cb);
-				free(dest);
+				ntfs_free(cb);
+				ntfs_free(dest);
 				if (total)
 					return total;
 				errno = err;
@@ -1015,11 +1015,12 @@ do_next_cb:
 		ntfs_log_debug("Successfully read the compression block.\n");
 		/* Do not decompress beyond the requested block */
 		to_read = (u32)min(count, cb_size - ofs);
-		decompsz = ((ofs + to_read - 1) | (NTFS_SB_SIZE - 1)) + 1;
+		decompsz =
+			(u32) (((ofs + to_read - 1) | (NTFS_SB_SIZE - 1)) + 1);
 		if (ntfs_decompress(dest, decompsz, cb, cb_size) < 0) {
 			err = errno;
-			free(cb);
-			free(dest);
+			ntfs_free(cb);
+			ntfs_free(dest);
 			if (total)
 				return total;
 			errno = err;
@@ -1035,8 +1036,8 @@ do_next_cb:
 	if (nr_cbs)
 		goto do_next_cb;
 	/* We no longer need the buffers. */
-	free(cb);
-	free(dest);
+	ntfs_free(cb);
+	ntfs_free(dest);
 	/* Return number of bytes read. */
 	return total + total2;
 }
@@ -1061,7 +1062,7 @@ static u32 read_clusters(ntfs_volume *vol, const runlist_element *rl,
 	got = 0;
 	xrl = rl;
 	xinbuf = inbuf;
-	first = FALSE;
+	first = TRUE;
 	do {
 		count = xrl->length << vol->cluster_size_bits;
 		xpos = xrl->lcn << vol->cluster_size_bits;
@@ -1223,7 +1224,7 @@ static s32 ntfs_comp_set(ntfs_attr *na, runlist_element *rl,
 		} else
 			if (!fail)
 				written = 0;
-		free(outbuf);
+		ntfs_free(outbuf);
 	}
 	return (written);
 }
@@ -1680,7 +1681,7 @@ static int ntfs_read_append(ntfs_attr *na, const runlist_element *rl,
 				memcpy(&outbuf[pos],b,to_write);
 				fail = 0;
 			}
-			free(compbuf);
+			ntfs_free(compbuf);
 		}
 	}
 	return (fail);
@@ -1871,7 +1872,7 @@ s64 ntfs_compressed_pwrite(ntfs_attr *na, runlist_element *wrl, s64 wpos,
 					done = TRUE;
 				}
 			}
-			free(outbuf);
+			ntfs_free(outbuf);
 		}
 	} else {
 		if (compress && !fail) {
@@ -1907,7 +1908,7 @@ s64 ntfs_compressed_pwrite(ntfs_attr *na, runlist_element *wrl, s64 wpos,
 						written = to_write;
 					}
 				}
-				free(inbuf);
+				ntfs_free(inbuf);
 			}
 		}
 		if (!done) {
@@ -1987,12 +1988,16 @@ int ntfs_compressed_close(ntfs_attr *na, runlist_element *wrl, s64 offs,
 		 */
 	inbuf = (char*)ntfs_malloc(na->compression_block_size);
 	if (inbuf) {
+		VCN vcn_diff;
+
 		start_vcn = (wrl->vcn + (offs >> vol->cluster_size_bits))
 				& -compression_length;
 		if (start_vcn < *update_from)
 			*update_from = start_vcn;
-		to_read = offs + ((wrl->vcn - start_vcn)
-					<< vol->cluster_size_bits);
+		vcn_diff = wrl->vcn - start_vcn;
+		to_read = offs + ((vcn_diff < 0) ?
+			-((-vcn_diff) << vol->cluster_size_bits) :
+			(vcn_diff << vol->cluster_size_bits));
 		brl = wrl;
 		fail = FALSE;
 		while (brl->vcn && (brl->vcn > start_vcn)) {
@@ -2029,7 +2034,7 @@ int ntfs_compressed_close(ntfs_attr *na, runlist_element *wrl, s64 offs,
 				}
 			} else
 				done = TRUE;
-			free(inbuf);
+			ntfs_free(inbuf);
 		}
 	}
 	if (done && !valid_compressed_run(na,wrl,TRUE,"end compressed close"))
